@@ -60,18 +60,6 @@ def get_env_variable(key: str, default: str = None) -> str:
     return value
 
 
-def format_aqi_message(aqi: int, category: str, color: str, timestamp) -> str:
-    """Format AQI data into a readable message"""
-    return f"""
-🌍 Bangalore Air Quality Update
-
-AQI: {aqi} ({category})
-Status: {color}
-Time: {timestamp.strftime('%Y-%m-%d %H:%M:%S')}
-
-"""
-
-
 def get_health_recommendation(aqi: int) -> str:
     """Get health recommendations based on AQI level"""
     if aqi <= 50:
@@ -86,20 +74,6 @@ def get_health_recommendation(aqi: int) -> str:
         return "Avoid all outdoor activities. Keep windows closed and use air purifiers. Wear N95 masks if going outside is necessary."
     else:
         return "HAZARDOUS! Stay indoors. Close all windows and use air purifiers. Avoid all outdoor exposure."
-
-
-def validate_email(email: str) -> bool:
-    """Basic email validation"""
-    import re
-    pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-    return re.match(pattern, email) is not None
-
-
-def create_data_directories():
-    """Create necessary data directories if they don't exist"""
-    directories = ['data', 'logs', 'config']
-    for directory in directories:
-        Path(directory).mkdir(parents=True, exist_ok=True)
 
 
 def get_aqi_category(aqi: int) -> str:
@@ -132,3 +106,35 @@ def get_aqi_color(aqi: int) -> str:
         return "Purple"
     else:
         return "Maroon"
+
+
+def get_aqi_emoji(aqi) -> str:
+    """Get a colored square emoji matching the AQI severity band."""
+    try:
+        aqi = int(aqi)
+    except (TypeError, ValueError):
+        return "⚪"
+    if aqi <= 50:
+        return "🟢"
+    elif aqi <= 100:
+        return "🟡"
+    elif aqi <= 150:
+        return "🟠"
+    elif aqi <= 200:
+        return "🔴"
+    elif aqi <= 300:
+        return "🟣"
+    else:
+        return "🟤"
+
+
+def mask_phone(phone) -> str:
+    """Mask a phone number for logging, keeping only the last 4 digits."""
+    if phone is None:
+        return "-"
+    digits = "".join(ch for ch in str(phone) if ch.isdigit())
+    if not digits:
+        return "-"
+    if len(digits) <= 4:
+        return "*" * len(digits)
+    return "*" * (len(digits) - 4) + digits[-4:]
