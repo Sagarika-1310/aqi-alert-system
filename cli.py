@@ -2,7 +2,7 @@ import argparse
 import sys
 import logging
 
-from src.utils import load_config, setup_logging, get_env_variable, validate_email, get_aqi_category, get_aqi_color
+from src.utils import load_config, setup_logging, get_env_variable, get_aqi_category, get_aqi_color, mask_phone
 from src.collectors.aqi_collector import AQICollector
 from src.storage.db_manager import DatabaseManager
 
@@ -10,18 +10,29 @@ from src.storage.db_manager import DatabaseManager
 class CLIContext:
     """Shared context for CLI commands"""
 
-    def __init__(self, source: str):
+    def __init__(self, source: str, require_aqi: bool = True):
         self.config = load_config()
         setup_logging(self.config)
 
         self.db = DatabaseManager(self.config['database']['url'])
 
-        api_key = get_env_variable('AQI_API_KEY')
-        url = self.config['aqi']['source'][source]['url']
-        location = self.config['aqi']['source'][source]['location']
-        self.collector = AQICollector(api_key, source=source, url=url, location=location)
-        self.location = location
+        self._source = source
+        self.collector = None
         self.logger = logging.getLogger(__name__)
+
+        if require_aqi:
+            self._init_collector()
+
+    def _init_collector(self):
+        api_key = get_env_variable('AQI_API_KEY')
+        url = self.config['aqi']['source'][self._source]['url']
+        location = self.config['aqi']['source'][self._source]['location']
+        self.collector = AQICollector(api_key, source=self._source, url=url, location=location)
+
+    def get_collector(self):
+        if self.collector is None:
+            self._init_collector()
+        return self.collector
 
     def cleanup(self):
         """Clean up resources"""
@@ -33,7 +44,7 @@ def cmd_status(ctx: CLIContext, args):
     """Show current AQI status"""
     ctx.logger.info("Fetching current AQI...\n")
 
-    aqi_data = ctx.collector.fetch_aqi()
+    aqi_data = ctx.get_collector().fetch_aqi()
 
     if aqi_data:
         for aqi in aqi_data:
@@ -56,7 +67,7 @@ def cmd_collect(ctx: CLIContext, args):
     """Manually collect and store AQI data"""
     ctx.logger.info("Collecting AQI data...")
 
-    aqi_data = ctx.collector.fetch_aqi()
+    aqi_data = ctx.get_collector().fetch_aqi()
 
     if aqi_data:
         # Handle list of readings
@@ -103,17 +114,11 @@ def cmd_history(ctx: CLIContext, args):
 
 def cmd_add_subscriber(ctx: CLIContext, args):
     """Add a new subscriber"""
-    email = args.email
-    threshold = args.threshold
+    whatsapp_number = args.whatsapp
 
-    if not validate_email(email):
-        ctx.logger.info(f"Invalid email address: {email}")
-        return
+    ctx.logger.info(f"Adding subscriber: {mask_phone(whatsapp_number)}")
 
-    ctx.logger.info(f"Adding subscriber: {email}")
-    ctx.logger.info(f"Alert threshold: {threshold}")
-
-    if ctx.db.add_subscriber(email, threshold):
+    if ctx.db.add_subscriber(whatsapp_number=whatsapp_number):
         ctx.logger.info("Subscriber added successfully!")
     else:
         ctx.logger.info("Failed to add subscriber (may already exist)")
@@ -126,11 +131,13 @@ def cmd_list_subscribers(ctx: CLIContext, args):
     subscribers = ctx.db.get_active_subscribers()
 
     if subscribers:
-        ctx.logger.info(f"{'Email':<35} {'Threshold':<15} {'Last Alert':<20}")
-        ctx.logger.info("-" * 70)
+        ctx.logger.info(f"{'WhatsApp':<18} {'Location':<30}")
+        ctx.logger.info("-" * 60)
         for sub in subscribers:
-            last_alert = sub.last_alert_sent.strftime('%Y-%m-%d %H:%M') if sub.last_alert_sent else "Never"
-            ctx.logger.info(f"{sub.email:<35} {sub.alert_threshold:<15} {last_alert:<20}")
+            location = sub.location_name or '-'
+            ctx.logger.info(
+                f"{mask_phone(sub.whatsapp_number) or '-':<18} {location:<30}"
+            )
 
         ctx.logger.info(f"Total subscribers: {len(subscribers)}")
     else:
@@ -179,8 +186,7 @@ def main():
 
     # Add subscriber command
     add_sub_parser = subparsers.add_parser('add-subscriber', help='Add a new subscriber')
-    add_sub_parser.add_argument('email', help='Email address')
-    add_sub_parser.add_argument('--threshold', type=int, default=100, help='Alert threshold (default: 100)')
+    add_sub_parser.add_argument('--whatsapp', required=True, help='WhatsApp number in international format')
 
     # List subscribers command
     subparsers.add_parser('list-subscribers', help='List all active subscribers')
@@ -207,7 +213,7 @@ def main():
     ctx = None
     try:
         # Initialize context once with the source
-        ctx = CLIContext(args.source)
+        ctx = CLIContext(args.source, require_aqi=args.command in {'status', 'collect'})
 
         # Execute the command with context
         commands[args.command](ctx, args)
