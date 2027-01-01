@@ -1,0 +1,33 @@
+# config/config.yaml
+
+# AQI Data Collection Settings
+aqi:
+  source:
+    openweather:
+      url: "http://api.openweathermap.org/data/2.5/air_pollution"
+      location: [
+        { latitude: 12.9716, longitude: 77.5946 } # Default co-ordinates of Bangalore
+      ]
+
+# WhatsApp Notification Settings
+notifications:
+  whatsapp:
+    enabled: true
+    send_daily_report: true  # Send the daily report to all subscribers
+    api_version: "v27.0"
+    timeout: 10
+    # Credentials are read from environment variables:
+    # WHATSAPP_ACCESS_TOKEN
+
+# Database Configuration
+database:
+  url: "sqlite:///data/aqi_data.db"
+  # For PostgreSQL: "postgresql://user:password@localhost/aqi_db"
+
+# Logging Configuration
+logging:
+  level: "INFO"  # Options: DEBUG, INFO, WARNING, ERROR
+  file: "logs/aqi_engine.log"
+  max_bytes: 10485760  # 10MB
+  backup_count: 5
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
